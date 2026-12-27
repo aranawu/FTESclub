@@ -5,6 +5,7 @@ import { handleApiError, json, readJson } from '../../lib/http.js';
 import { hashTaiwanId, isValidTaiwanId, maskTaiwanId, registrationNumber, validEmail, validPhone } from '../../lib/security.js';
 
 export async function onRequestPost({ request, env }) {
+  if (env.DB) return json({ error: '第一學期報名已結束，第二學期將於 12 月 28 日開放。' }, 403);
   try {
     if (!env.DB) return json({ error: '資料庫尚未設定。' }, 503);
     const payload = await readJson(request);

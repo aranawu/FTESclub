@@ -9,6 +9,7 @@ const STATUSES = new Set(['pending', 'accepted', 'waitlist', 'rejected']);
 export async function onRequestPost({ request, env }) {
   const unauthorized = await requireAdmin(request, env);
   if (unauthorized) return unauthorized;
+  if (env.DB) return json({ error: '學期資料封存中，暫停審核。' }, 403);
   try {
     if (!env.DB) return json({ error: '資料庫尚未設定。' }, 503);
     const payload = await readJson(request);
