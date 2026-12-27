@@ -60,7 +60,12 @@ async function loadClubs() {
     classByGrade = { ...classByGrade, ...(data.classByGrade || {}) };
     syncGradeAndClass();
     renderChoices();
-    submitButton.disabled = false;
+    const opening = Date.parse('2026-12-28T00:00:00+08:00');
+    const enableRegistration = () => {
+      document.getElementById('openingNotice').hidden = true;
+      submitButton.disabled = false;
+    };
+    setTimeout(enableRegistration, Math.max(0, opening - Date.now()));
   } catch (error) {
     choicesElement.innerHTML = `<p class="form-message error">${escapeHtml(error.message)}</p>`;
   }

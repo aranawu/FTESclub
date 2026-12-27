@@ -18,7 +18,6 @@ export async function onRequestGet({ request, env }) {
 export async function onRequestPost({ request, env }) {
   const unauthorized = await requireAdmin(request, env);
   if (unauthorized) return unauthorized;
-  if (env.DB) return json({ error: '學期資料封存中，暫停新增。' }, 403);
   try {
     if (!env.DB) return json({ error: '資料庫尚未設定。' }, 503);
     const payload = await readJson(request);
