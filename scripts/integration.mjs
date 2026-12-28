@@ -114,7 +114,7 @@ assert.equal(duplicate.status, 409);
 const invalidDays = await register({ request: post('http://local/api/register', { studentName: '另一學生', grade: '2年級', className: '乙班', studentId: 'F123456782', guardianPhone: '0912345678', guardianEmail: 'parent@example.com', clubs: ['flute', 'diabolo'] }), env });
 assert.equal(invalidDays.status, 400);
 
-const invalidDiaboloGrade = await register({ request: post('http://local/api/register', { studentName: '另一學生', grade: '2年級', className: '乙班', studentId: 'F123456782', guardianPhone: '0912345678', guardianEmail: 'parent@example.com', clubs: ['diabolo'] }), env });
+const invalidDiaboloGrade = await register({ request: post('http://local/api/register', { studentName: '另一學生', grade: '1年級', className: '乙班', studentId: 'F123456782', guardianPhone: '0912345678', guardianEmail: 'parent@example.com', clubs: ['diabolo'] }), env });
 assert.equal(invalidDiaboloGrade.status, 400);
 
 assert.equal((await login({ request: post('http://local/api/admin/login', { username: 'admin', password: 'wrong' }), env })).status, 401);
@@ -257,10 +257,10 @@ assert.ok(clubRosterHtml.includes('data-sheet-filter'));
 assert.ok(clubRosterHtml.includes('data-print-button'));
 assert.ok(!clubRosterHtml.includes('<script>'));
 
-const secondSubmitted = await register({ request: post('http://local/api/register', { studentName: '第二位學生', grade: '3年級', className: '甲班', studentId: 'A223456781', guardianPhone: '0912345678', guardianEmail: 'parent2@example.com', clubs: ['flute', 'table-tennis'] }), env });
+const secondSubmitted = await register({ request: post('http://local/api/register', { studentName: '第二位學生', grade: '2年級', className: '甲班', studentId: 'A223456781', guardianPhone: '0912345678', guardianEmail: 'parent2@example.com', clubs: ['diabolo', 'table-tennis'] }), env });
 assert.equal(secondSubmitted.status, 201);
 const secondSubmission = await secondSubmitted.json();
-assert.equal(db.registrations.find((registration) => registration.registration_no === secondSubmission.registrationNo).class_name, '三年忠班');
+assert.equal(db.registrations.find((registration) => registration.registration_no === secondSubmission.registrationNo).class_name, '二年忠班');
 
 const batchPrinted = await batchNotices({ request: post('http://local/api/admin/notices', { registrationNos: [submission.registrationNo, secondSubmission.registrationNo] }, adminHeaders), env });
 assert.equal(batchPrinted.status, 200);
