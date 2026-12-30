@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mock } from 'node:test';
 mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-28T00:00:00+08:00') });
 import { readFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
 import { onRequestPost as register } from '../functions/api/register.js';
 import { onRequestPost as login } from '../functions/api/admin/login.js';
 import { onRequestGet as list, onRequestPost as manualRegister } from '../functions/api/admin/registrations.js';
@@ -14,81 +15,24 @@ import { CLASS_BY_GRADE, CLUB_MAP } from '../lib/clubs.js';
 import { resultEmail } from '../lib/email.js';
 import { printableNotice } from '../lib/notice.js';
 
-class Statement {
-  constructor(db, sql) { this.db = db; this.sql = sql.replace(/\s+/g, ' ').trim(); this.args = []; }
-  bind(...args) { this.args = args; return this; }
-  async first() { return this.db.first(this.sql, this.args); }
-  async all() { return this.db.all(this.sql, this.args); }
-  async run() { return this.db.run(this.sql, this.args); }
-}
-
-class FakeD1 {
-  constructor() { this.registrations = []; this.choices = []; this.nextChoiceId = 1; }
-  prepare(sql) { return new Statement(this, sql); }
-  async batch(statements) { return Promise.all(statements.map((statement) => statement.run())); }
-  async first(sql, args) {
-    if (sql.includes('SELECT registration_no FROM registrations WHERE student_id_hash')) {
-      const row = this.registrations.find((item) => item.student_id_hash === args[0]);
-      return row ? { registration_no: row.registration_no } : null;
-    }
-    if (sql.includes('FROM registrations WHERE registration_no = ?')) {
-      return this.registrations.find((item) => item.registration_no === args[0]) || null;
-    }
-    if (sql.includes('SELECT COUNT(*) AS total')) {
-      const [clubId, registrationNo] = args;
-      const excludedId = this.registrations.find((item) => item.registration_no === registrationNo)?.id;
-      return { total: this.choices.filter((item) => item.club_id === clubId && item.status === 'accepted' && item.registration_id !== excludedId).length };
-    }
-    if (sql.includes('COALESCE(MAX(waitlist_no)')) {
-      const values = this.choices.filter((item) => item.club_id === args[0] && item.status === 'waitlist').map((item) => item.waitlist_no || 0);
-      return { next_no: Math.max(0, ...values) + 1 };
-    }
-    throw new Error(`Unhandled first SQL: ${sql}`);
-  }
-  async all(sql, args) {
-    if (sql.includes('FROM registration_choices WHERE registration_id = ?')) {
-      return { results: this.choices.filter((item) => item.registration_id === args[0]).sort((a, b) => a.id - b.id) };
-    }
-    if (sql.includes('FROM registrations ORDER BY submitted_at')) {
-      return { results: [...this.registrations].sort((a, b) => a.submitted_at.localeCompare(b.submitted_at)) };
-    }
-    if (sql.includes('FROM registration_choices ORDER BY id')) return { results: [...this.choices].sort((a, b) => a.id - b.id) };
-    throw new Error(`Unhandled all SQL: ${sql}`);
-  }
-  async run(sql, args) {
-    if (sql.startsWith('INSERT INTO registrations')) {
-      const [id, registration_no, student_name, grade, class_name, student_id_hash, student_id_masked, guardian_phone, guardian_email, submitted_at] = args;
-      this.registrations.push({ id, registration_no, student_name, grade, class_name, student_id_hash, student_id_masked, guardian_phone, guardian_email, submitted_at, last_result_email_at: null });
-      return { meta: { changes: 1 } };
-    }
-    if (sql.startsWith('INSERT INTO registration_choices')) {
-      this.choices.push({ id: this.nextChoiceId++, registration_id: args[0], club_id: args[1], status: 'pending', waitlist_no: null, reviewed_at: null, result_email_sent_at: null });
-      return { meta: { changes: 1 } };
-    }
-    if (sql.startsWith('UPDATE registration_choices SET status')) {
-      const [status, waitlistNo, reviewedAt, registrationNo, clubId] = args;
-      const registrationId = this.registrations.find((item) => item.registration_no === registrationNo)?.id;
-      const choice = this.choices.find((item) => item.registration_id === registrationId && item.club_id === clubId);
-      if (!choice) return { meta: { changes: 0 } };
-      Object.assign(choice, { status, waitlist_no: waitlistNo, reviewed_at: reviewedAt });
-      return { meta: { changes: 1 } };
-    }
-    if (sql.startsWith('UPDATE registrations SET last_result_email_at')) {
-      const row = this.registrations.find((item) => item.registration_no === args[1]);
-      if (row) row.last_result_email_at = args[0];
-      return { meta: { changes: row ? 1 : 0 } };
-    }
-    if (sql.startsWith('UPDATE registration_choices SET result_email_sent_at')) {
-      const registrationId = this.registrations.find((item) => item.registration_no === args[1])?.id;
-      const choices = this.choices.filter((item) => item.registration_id === registrationId);
-      choices.forEach((choice) => { choice.result_email_sent_at = args[0]; });
-      return { meta: { changes: choices.length } };
-    }
-    throw new Error(`Unhandled run SQL: ${sql}`);
-  }
-}
-
-const db = new FakeD1();
+// Exercise the actual schema and SQL through the subset of D1 used by the site.
+const sqlite = new DatabaseSync(':memory:');
+sqlite.exec(await readFile(new URL('../db/schema.sql', import.meta.url), 'utf8'));
+const db = {
+  get registrations() { return sqlite.prepare('SELECT * FROM registrations').all(); },
+  get choices() { return sqlite.prepare('SELECT * FROM registration_choices').all(); },
+  prepare(sql) {
+    const stmt = sqlite.prepare(sql);
+    let args = [];
+    return {
+      bind(...values) { args = values; return this; },
+      first() { return stmt.get(...args); },
+      all() { return { results: stmt.all(...args) }; },
+      run() { return { meta: stmt.run(...args) }; },
+    };
+  },
+  batch(statements) { return statements.map((statement) => statement.run()); },
+};
 const env = { DB: db, ADMIN_USERNAME: 'admin', ADMIN_PASSWORD: 'test-password', ADMIN_SESSION_SECRET: 'test-session-secret-32-characters-long', ID_HASH_PEPPER: 'test-id-pepper-32-characters-long', SCHOOL_NAME: '測試國小' };
 const post = (url, body, headers = {}) => new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
@@ -281,4 +225,71 @@ assert.ok(adminJs.includes("querySelector('[data-print-current]')"));
 assert.ok(adminJs.includes("querySelector('[data-print-all]')"));
 assert.ok(adminJs.includes("classList.remove('filtered-out')"));
 
-console.log('Integration test passed: public and manual registration, duplicate protection, validation, admin auth, review, individual notices, class notices, and club rosters.');
+const decisions = (clubId, status, selection, headers = adminHeaders) => decide({
+  request: post('http://local/api/admin/decision', { clubId, status, selection }, headers), env,
+});
+function snapshot(clubId) {
+  return sqlite.prepare(`SELECT registration_no AS registrationNo, status, reviewed_at AS reviewedAt
+    FROM registrations r JOIN registration_choices c ON r.id = c.registration_id
+    WHERE club_id = ? ORDER BY c.id`).all(clubId);
+}
+for (let i = 0; i < 21; i++) {
+  const added = await manualRegister({ request: post('http://local/api/admin/registrations', {
+    studentName: `學員${i}號`, grade: '2年級', guardianEmail: `student${i}@example.com`, clubs: ['diabolo'],
+  }, adminHeaders), env });
+  assert.equal(added.status, 201);
+}
+const initial = snapshot('diabolo');
+assert.equal((await decisions('diabolo', 'accepted', initial, {})).status, 401);
+assert.equal((await decisions('diabolo', 'accepted', [])).status, 400);
+assert.equal((await decisions('diabolo', 'accepted', [initial[0], initial[0]])).status, 400);
+assert.equal((await decisions('diabolo', 'accepted', [initial[0], ...snapshot('flute')])).status, 404);
+assert.equal((await decisions('diabolo', 'accepted', initial)).status, 409);
+assert.deepEqual(snapshot('diabolo'), initial);
+
+const letters = [];
+env.BREVO_API_KEY = 'local-test';
+env.FROM_EMAIL = 'test@example.com';
+const mailMock = mock.method(globalThis, 'fetch', async (_, options) => {
+  letters.push(JSON.parse(options.body));
+  return Response.json({ messageId: 'test' });
+});
+const acceptedBatch = await decisions('diabolo', 'accepted', initial.slice(0, 19));
+assert.equal(acceptedBatch.status, 200);
+assert.deepEqual(await acceptedBatch.json(), { updated: 19, unchanged: 0, incomplete: 1, noEmail: 0, sent: 18, unconfirmed: 0 });
+assert.equal(snapshot('table-tennis')[0].status, 'pending');
+assert.equal(letters.length, 1);
+assert.equal(letters[0].messageVersions.length, 18);
+assert.equal(letters[0].to, undefined);
+letters[0].messageVersions.forEach((version, i) => {
+  assert.equal(version.to.length, 1);
+  assert.equal(version.to[0].email, `student${i}@example.com`);
+  assert.ok(version.htmlContent.includes(`學員${i}號`));
+  assert.equal(version.htmlContent.match(/學員/g).length, 1);
+});
+const afterAcceptance = snapshot('diabolo');
+assert.equal((await decisions('diabolo', 'rejected', initial.slice(0, 2))).status, 409);
+assert.equal((await decisions('diabolo', 'accepted', afterAcceptance)).status, 409);
+assert.deepEqual(snapshot('diabolo'), afterAcceptance);
+assert.equal((await (await decisions('diabolo', 'accepted', afterAcceptance.slice(0, 20))).json()).updated, 1);
+assert.equal((await decisions('diabolo', 'accepted', snapshot('diabolo').slice(-1))).status, 409);
+assert.equal(letters.length, 2);
+
+const waitlisted = () => sqlite.prepare(`SELECT waitlist_no FROM registration_choices
+  WHERE club_id = 'diabolo' AND status = 'waitlist' ORDER BY id`).all().map((c) => c.waitlist_no);
+await decisions('diabolo', 'waitlist', snapshot('diabolo').slice(-1));
+await decisions('diabolo', 'waitlist', snapshot('diabolo').slice(-3).reverse());
+assert.deepEqual(waitlisted(), [2, 3, 1]);
+const beforeRepeat = letters.length;
+await decisions('diabolo', 'waitlist', snapshot('diabolo').slice(-3));
+assert.equal(letters.length, beforeRepeat);
+assert.deepEqual(waitlisted(), [2, 3, 1]);
+await decisions('diabolo', 'rejected', snapshot('diabolo').slice(-2));
+assert.deepEqual(waitlisted(), [2]);
+assert.equal(snapshot('diabolo').at(-1).status, 'rejected');
+await decisions('table-tennis', 'accepted', snapshot('table-tennis'));
+assert.equal(letters.at(-1).to[0].email, 'parent2@example.com');
+assert.match(letters.at(-1).htmlContent, /扯鈴社[\s\S]*桌球社/);
+mailMock.mock.restore();
+sqlite.close();
+console.log('Integration tests passed for registration, admin auth, individual and batch decisions, capacity, waitlists, email, notices and rosters.');

@@ -166,7 +166,30 @@ button:not(:disabled):hover { transform:translateY(-1px); box-shadow:0 5px 12px 
 .auth-card { border-top:7px solid #78a63a; }
 .group-heading { border-color:#dfe8c8; }
 .admin-group { border-left:7px solid #84b64f; }
-.applicant-row { border-color:#edf1df; }
+.club-overview { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:10px; }
+.club-overview a { display:flex; flex-direction:column; justify-content:space-between; padding:11px 15px; border:1px solid #c9daa6; border-radius:16px; background:#fffef8; color:#385b32; text-decoration:none; font-size:.88rem; font-weight:700; }
+.club-overview a:hover { background:#edf6d8; }
+.club-overview strong { font-size:1.25rem; }
+.admin-group { scroll-margin-top:12px; }
+.admin-group .helper { margin:0; }
+.club-totals { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:5px 12px; color:#396936; font-size:.9rem; }
+.club-totals strong { font-size:1.1rem; background:#edf6df; border-radius:28px; padding:4px 12px; }
+.club-totals small { flex-basis:100%; text-align:right; }
+.review-bar,.review-selection,.review-actions,.review-bar label,.review-select { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.review-bar { position:sticky; top:4px; z-index:1; justify-content:space-between; padding:10px 14px; margin:12px 0 4px; border:1px solid #cfdfa9; border-radius:15px; background:#f5fae9; color:#315d2d; }
+.review-bar .form-message { font-size:.87rem; }
+.review-bar .form-message:empty { display:none; }
+.review-selection { gap:14px; font-size:.9rem; }
+.review-bar label,.review-select { cursor:pointer; width:fit-content; }
+.review-bar input,.review-select input { width:18px; height:18px; margin:0; accent-color:#437b35; cursor:pointer; }
+.review-select small { color:#42743a; font-size:.76rem; }
+.waitlist-button { color:#704e00; background:#ffe7a1; }
+.review-actions .danger-button { color:#9c3333; background:#ffe1df; }
+.applicant-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:5px 14px; border-color:#e0eacb; padding:14px; scroll-margin-top:120px; }
+.applicant-row:has([data-select-review]:checked) { background:#f6faed; border-radius:12px; }
+.applicant-main { grid-row:span 2; overflow-wrap:anywhere; }
+.applicant-main .notice-select { order:1; margin-top:4px; }
+.applicant-row .email-state { text-align:right; }
 .capacity-unlimited { color:#39713c; background:#eef6df; border-radius:999px; padding:6px 12px; }
 .manual-add-button { color:#654900; background:linear-gradient(145deg,#ffe47b,#f5bc3f); border:2px solid #e4a829; box-shadow:0 4px 0 #c68c1f; }
 .manual-registration-card { position:relative; overflow:hidden; border-top:7px solid #f1bb3e; background:linear-gradient(145deg,#fffef8,#fff9dc); }
@@ -191,6 +214,15 @@ button:not(:disabled):hover { transform:translateY(-1px); box-shadow:0 5px 12px 
   .page-shell { margin-top:-38px; }
   .rule-grid { grid-template-columns:1fr; }
   .toolbar-actions > button { flex:1 1 auto; }
+  .club-overview { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .club-totals { justify-content:flex-start; }
+  .club-totals small,.applicant-row .email-state { text-align:left; }
+  .admin-group { padding:14px; }
+  .applicant-row { grid-template-columns:minmax(0,1fr); padding:12px 5px; gap:9px; scroll-margin-top:175px; }
+  .review-bar { padding:9px; }
+  .review-actions { width:100%; gap:4px; }
+  .review-actions button { flex:1 1 auto; padding:9px 4px; font-size:.8rem; }
+  .applicant-actions .compact-button { padding:8px; }
   .manual-registration-heading { align-items:stretch; flex-direction:column; }
 }
 

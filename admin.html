@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>社團報名管理</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=club-review">
 </head>
 <body>
   <header class="hero compact-hero"><div class="pastoral-scene" aria-hidden="true"><span class="sun"></span><span class="cloud cloud-one"></span><span class="hill hill-back"></span><span class="hill hill-front"></span></div><div class="hero-inner"><img class="school-logo admin-logo" src="assets/ftes-logo.jpg" alt="新竹縣豐田國民小學校徽" width="112" height="113"><div class="hero-copy"><p class="eyebrow">豐田國小 · 115 學年度第二學期 · 承辦人工作區</p><h1>社團報名管理</h1><p>所有報名皆由承辦人人工審核，並可管理候補、寄送結果及列印通知單。</p></div></div></header>
@@ -25,7 +25,7 @@
     <div id="adminPanel" class="hidden">
       <section class="toolbar card">
         <div><p class="eyebrow dark">目前資料</p><h2 id="summaryTitle">正在載入…</h2><p id="summaryText" class="helper"></p></div>
-        <div class="toolbar-actions"><button id="toggleManualRegistration" class="manual-add-button" type="button" aria-controls="manualRegistrationPanel" aria-expanded="false">＋ 手動新增報名</button><button id="refreshData" class="secondary-button">重新整理</button><button id="classNotices" class="primary-button">班級通知單</button><button id="clubRosters" class="primary-button">各社團名單</button><button id="selectAllNotices" class="secondary-button">全選學生</button><button id="batchNotices" class="primary-button" disabled>列印個人通知單（0）</button><button id="exportCsv" class="secondary-button">匯出 CSV</button><button id="logout" class="danger-button">登出</button></div>
+        <div class="toolbar-actions"><button id="toggleManualRegistration" class="manual-add-button" type="button" aria-controls="manualRegistrationPanel" aria-expanded="false">＋ 手動新增報名</button><button id="refreshData" class="secondary-button">重新整理</button><button id="classNotices" class="primary-button">班級通知單</button><button id="clubRosters" class="primary-button">各社團名單</button><button id="selectAllNotices" class="secondary-button">全選通知單</button><button id="batchNotices" class="primary-button" disabled>列印個人通知單（0）</button><button id="exportCsv" class="secondary-button">匯出 CSV</button><button id="logout" class="danger-button">登出</button></div>
       </section>
       <section id="manualRegistrationPanel" class="card manual-registration-card hidden">
         <div class="manual-registration-heading">
@@ -46,10 +46,11 @@
         </form>
       </section>
       <div id="adminMessage" class="form-message" role="status" aria-live="polite"></div>
+      <nav id="clubOverview" class="club-overview" aria-label="各社團報名人數"></nav>
       <section id="adminGroups" class="admin-groups"></section>
     </div>
     <footer class="site-footer"><a href="index.html">← 回到家長報名頁</a><span>🌾 請勿共用管理帳號或密碼</span></footer>
   </main>
-  <script src="admin.js" defer></script>
+  <script src="admin.js?v=club-review" defer></script>
 </body>
 </html>

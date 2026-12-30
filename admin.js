@@ -10,6 +10,7 @@ let adminSession = sessionStorage.getItem('clubAdminSession') || '';
 let clubs = [];
 let registrations = [];
 const selectedNoticeNos = new Set();
+const reviewSelections = new Map();
 const classByGrade = { '1年級': '一年忠班', '2年級': '二年忠班', '3年級': '三年忠班', '4年級': '四年忠班', '5年級': '五年忠班', '6年級': '六年忠班' };
 
 function escapeHtml(value) {
@@ -100,13 +101,44 @@ function renderAdmin() {
   const choices = registrations.flatMap((registration) => registration.choices);
   document.getElementById('summaryTitle').textContent = `${registrations.length} 位學生、${choices.length} 個社團選項`;
   document.getElementById('summaryText').textContent = `待審核 ${choices.filter((choice) => choice.status === 'pending').length} · 錄取 ${choices.filter((choice) => choice.status === 'accepted').length} · 候補 ${choices.filter((choice) => choice.status === 'waitlist').length} · 未錄取 ${choices.filter((choice) => choice.status === 'rejected').length}`;
+  const overview = [];
   groupsElement.innerHTML = clubs.map((club) => {
     const applicants = registrations.flatMap((registration) => registration.choices.filter((choice) => choice.clubId === club.id).map((choice) => ({ registration, choice })));
-    const capacity = club.capacity === null ? '不限額' : `上限 ${club.capacity} 人`;
-    const accepted = applicants.filter(({ choice }) => choice.status === 'accepted').length;
-    const capacityState = club.capacity === null ? `${capacity} · 已錄取 ${accepted}` : `${capacity} · 已錄取 ${accepted}/${club.capacity}`;
-    return `<section class="card admin-group"><div class="group-heading"><div><p class="eyebrow dark">星期${club.day}</p><h2>${escapeHtml(club.name)}</h2><p class="helper">${escapeHtml(club.time)} · ${escapeHtml(club.period)}</p></div><span class="capacity-unlimited">${capacityState}</span></div><div class="applicant-list">${applicants.length ? applicants.map(({ registration, choice }) => applicantHtml(registration, choice)).join('') : '<p class="empty-state">目前沒有報名者。</p>'}</div></section>`;
+    const selected = reviewSelections.get(club.id) || new Map();
+    reviewSelections.set(club.id, selected);
+    for (const [no, version] of selected) {
+      const current = applicants.find(({ registration }) => registration.registrationNo === no);
+      if (!current || current.choice.reviewedAt !== version.reviewedAt || current.choice.status !== version.status) selected.delete(no);
+    }
+    const total = applicants.length;
+    const count = (status) => applicants.filter(({ choice }) => choice.status === status).length;
+    const name = escapeHtml(club.name);
+    overview.push(`<a href="#club-${club.id}"><span>週${club.day} · ${name}</span><strong>${total} 人</strong></a>`);
+    return `<section class="card admin-group" id="club-${club.id}" data-club-group="${club.id}">
+      <div class="group-heading">
+        <div><p class="eyebrow dark">星期${club.day}</p><h2>${name}</h2><p class="helper">${escapeHtml(club.time)} · ${escapeHtml(club.period)}</p></div>
+        <div class="club-totals"><strong>已報名 ${total} 人</strong><span>${capacityText(club.capacity)}</span>
+          <small>待審核 ${count('pending')}　錄取 ${count('accepted')}　候補 ${count('waitlist')}　未錄取 ${count('rejected')}</small>
+        </div>
+      </div>
+      <div class="review-bar" role="group" aria-label="${name}批次審核">
+        <div class="review-selection">
+          <label><input type="checkbox" data-review-all ${total ? '' : 'disabled'}>全選本社團</label>
+          <span data-selected-count aria-live="polite"></span>
+        </div>
+        <div class="review-actions">
+          <button class="primary-button compact-button" data-bulk="accepted" disabled>一鍵錄取</button>
+          <button class="waitlist-button compact-button" data-bulk="waitlist" disabled>一鍵候補</button>
+          <button class="danger-button compact-button" data-bulk="rejected" disabled>一鍵不錄取</button>
+        </div>
+        <div class="form-message" data-review-message role="status"></div>
+      </div>
+      <div class="applicant-list">${total ? applicants.map(({ registration, choice }) => applicantHtml(registration, choice)).join('') : '<p class="empty-state">目前沒有報名者。</p>'}</div>
+    </section>`;
   }).join('');
+  const navigation = document.getElementById('clubOverview');
+  if (navigation) navigation.innerHTML = overview.join('');
+  groupsElement.querySelectorAll('[data-club-group]').forEach(wireReviewGroup);
 
   document.querySelectorAll('[data-status]').forEach((select) => select.addEventListener('change', () => {
     const waitlistInput = select.closest('.applicant-actions').querySelector('[data-waitlist]');
@@ -126,7 +158,9 @@ function applicantHtml(registration, choice) {
   const phone = registration.guardianPhone || '未提供電話';
   const email = registration.guardianEmail || '未提供信箱';
   return `<div class="applicant-row" data-row="${escapeHtml(registration.registrationNo)}-${escapeHtml(choice.clubId)}">
-    <div class="applicant-main"><label class="notice-select"><input data-select-notice type="checkbox" value="${escapeHtml(registration.registrationNo)}" ${noticeChecked}>選取個人通知單</label><strong>${escapeHtml(registration.studentName)}</strong><span>${escapeHtml(registration.className || '班級未設定')} · ${escapeHtml(registration.studentIdMasked)} · ${escapeHtml(phone)}</span><small>${escapeHtml(email)} · 報名編號 ${escapeHtml(registration.registrationNo)}</small></div>
+    <div class="applicant-main">
+      <label class="review-select"><input data-select-review type="checkbox" value="${escapeHtml(registration.registrationNo)}" ${reviewSelections.get(choice.clubId).has(registration.registrationNo) ? 'checked' : ''}><strong>${escapeHtml(registration.studentName)}</strong><small>批次審核</small></label>
+      <label class="notice-select"><input data-select-notice type="checkbox" value="${escapeHtml(registration.registrationNo)}" ${noticeChecked}>選取個人通知單</label><span>${escapeHtml(registration.className || '班級未設定')} · ${escapeHtml(registration.studentIdMasked)} · ${escapeHtml(phone)}</span><small>${escapeHtml(email)} · 報名編號 ${escapeHtml(registration.registrationNo)}</small></div>
     <div class="applicant-actions">
       <select data-status aria-label="${escapeHtml(registration.studentName)}審核結果"><option value="pending" ${selected('pending')}>待審核</option><option value="accepted" ${selected('accepted')}>錄取</option><option value="waitlist" ${selected('waitlist')}>候補</option><option value="rejected" ${selected('rejected')}>未錄取</option></select>
       <input class="candidate-input ${waitlistHidden}" data-waitlist type="number" min="1" value="${escapeHtml(choice.waitlistNo || '')}" placeholder="候補序號" ${choice.status === 'waitlist' ? '' : 'disabled'}>
@@ -135,6 +169,91 @@ function applicantHtml(registration, choice) {
     </div>
     <small class="email-state">目前：${escapeHtml(statusText(choice.status, choice.waitlistNo))}${choice.resultEmailSentAt ? ` · 已寄信 ${new Date(choice.resultEmailSentAt).toLocaleString('zh-TW')}` : ''}</small>
   </div>`;
+}
+
+function wireReviewGroup(group) {
+  const clubId = group.dataset.clubGroup;
+  const selected = reviewSelections.get(clubId);
+  const all = group.querySelector('[data-review-all]');
+  const boxes = group.querySelectorAll('[data-select-review]');
+  const buttons = group.querySelectorAll('[data-bulk]');
+  function sync() {
+    all.checked = boxes.length > 0 && selected.size === boxes.length;
+    all.indeterminate = selected.size > 0 && !all.checked;
+    group.querySelector('[data-selected-count]').textContent = `已選 ${selected.size} / ${boxes.length} 人`;
+    buttons.forEach((button) => { button.disabled = !selected.size; });
+  }
+  function select(box) {
+    if (box.checked) {
+      const registration = registrations.find((r) => r.registrationNo === box.value);
+      const { status, reviewedAt } = registration.choices.find((c) => c.clubId === clubId);
+      selected.set(box.value, { registrationNo: box.value, status, reviewedAt });
+    } else selected.delete(box.value);
+    reviewMessage(group, '');
+  }
+  all.addEventListener('change', () => {
+    boxes.forEach((box) => { box.checked = all.checked; select(box); });
+    sync();
+  });
+  boxes.forEach((box) => box.addEventListener('change', () => { select(box); sync(); }));
+  buttons.forEach((button) => button.addEventListener('click', () => saveBatch(group, button.dataset.bulk)));
+  sync();
+}
+
+function reviewMessage(group, text, type = '') {
+  const message = group.querySelector('[data-review-message]');
+  message.className = `form-message ${type}`;
+  message.textContent = text;
+}
+
+async function saveBatch(group, status) {
+  const clubId = group.dataset.clubGroup;
+  const club = clubs.find((c) => c.id === clubId);
+  const selected = reviewSelections.get(clubId);
+  const selection = [...selected.values()];
+  const changes = selection.filter((item) => item.status !== status);
+  if (!changes.length) return reviewMessage(group, '所選學生都已是這個結果，無須更新。', 'success');
+  if (status === 'accepted' && club.capacity !== null) {
+    const accepted = registrations.filter((r) => r.choices.some((c) => c.clubId === clubId && c.status === 'accepted')).length;
+    if (accepted + changes.length > club.capacity) {
+      return reviewMessage(group, `剩餘 ${club.capacity - accepted} 個名額，這次要新增錄取 ${changes.length} 人。請減少勾選人數。`, 'error');
+    }
+  }
+  const revised = changes.filter((item) => item.status !== 'pending').length;
+  const prompt = [
+    `${club.name}已選 ${selection.length} 人，確定將其中 ${changes.length} 人改為「${statusText(status)}」嗎？`,
+    revised && `其中 ${revised} 人已有審核結果，將會改判。`,
+    status === 'waitlist' && '新候補依報名先後接續編號，原有候補序號保留。',
+    '學生的所有社團都審核完成後，系統會寄送統整結果信。改判也會再通知家長。',
+  ].filter(Boolean).join('\n');
+  if (!window.confirm(prompt)) return;
+  adminPanel.inert = true;
+  reviewMessage(group, '正在儲存審核結果，請稍候…');
+  let data;
+  try {
+    data = await api('/api/admin/decision', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ clubId, status, selection }),
+    });
+    selected.clear();
+    await loadData();
+    const summary = [
+      `${club.name}已更新 ${data.updated} 人`,
+      data.unchanged && `${data.unchanged} 人維持原結果`,
+      data.sent && `已寄出 ${data.sent} 封結果信`,
+      data.incomplete && `${data.incomplete} 人尚有其他社團待審核`,
+      data.noEmail && `${data.noEmail} 人未填信箱`,
+      data.unconfirmed && `${data.unconfirmed} 封信未確認寄出，請檢查寄信狀態`,
+    ].filter(Boolean).join('，');
+    reviewMessage(document.getElementById(`club-${clubId}`), summary + '。', data.unconfirmed ? 'warning-text' : 'success');
+  } catch (error) {
+    const message = data ? '已儲存結果，名單載入失敗，請重新整理。' : error.message + ' 請重新整理確認結果。';
+    if (data) renderAdmin();
+    reviewMessage(document.getElementById(`club-${clubId}`), message, 'error');
+    setMessage(message, 'error');
+  } finally {
+    adminPanel.inert = false;
+  }
 }
 
 function setNoticeSelection(registrationNo, checked) {
@@ -151,13 +270,14 @@ function updateNoticeSelectionControls() {
   const batchButton = document.getElementById('batchNotices');
   batchButton.disabled = count === 0;
   batchButton.textContent = `列印個人通知單（${count}）`;
-  document.getElementById('selectAllNotices').textContent = registrations.length > 0 && count === registrations.length ? '清除全選' : '全選學生';
+  document.getElementById('selectAllNotices').textContent = registrations.length > 0 && count === registrations.length ? '取消全選通知單' : '全選通知單';
 }
 
 async function saveDecision(button) {
   const row = button.closest('.applicant-row');
   const status = row.querySelector('[data-status]').value;
   const waitlistNo = row.querySelector('[data-waitlist]').value;
+  adminPanel.inert = true;
   button.disabled = true;
   button.textContent = '處理中…';
   try {
@@ -166,16 +286,18 @@ async function saveDecision(button) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ registrationNo: button.dataset.registration, clubId: button.dataset.club, status, waitlistNo }),
     });
+    await loadData();
     if (data.emailSent) setMessage('星期三與星期五結果已統整，並寄送一封結果信給家長。', 'success');
     else if (data.emailReason === 'REVIEW_INCOMPLETE') setMessage('審核已儲存；待該生所有社團結果都完成後，系統才會寄送一封統整結果信。', 'success');
     else if (data.emailReason === 'UNCHANGED') setMessage('審核結果沒有變更，因此未重複寄信。', 'success');
     else if (data.emailReason === 'NO_EMAIL') setMessage('審核結果已儲存；此筆後台報名未提供信箱，請列印紙本通知單。', 'success');
     else setMessage('結果已儲存，但寄信服務未完成設定或寄送失敗。', 'warning-text');
-    await loadData();
   } catch (error) {
     setMessage(error.message, 'error');
     button.disabled = false;
     button.textContent = '儲存審核結果';
+  } finally {
+    adminPanel.inert = false;
   }
 }
 
